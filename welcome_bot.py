@@ -36,7 +36,6 @@ intents.message_content = False
 
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-
 def build_channel_embed(member: discord.Member) -> discord.Embed:
     embed = discord.Embed(
         title=f"Welcome to {member.guild.name}! 🎉",
@@ -51,7 +50,6 @@ def build_channel_embed(member: discord.Member) -> discord.Embed:
     embed.set_footer(text=f"Joined {member.guild.name}")
     return embed
 
-
 def build_dm_embed(member: discord.Member) -> discord.Embed:
     embed = discord.Embed(
         title=f"Welcome to {member.guild.name}!",
@@ -64,12 +62,23 @@ def build_dm_embed(member: discord.Member) -> discord.Embed:
     )
     return embed
 
-
 @bot.event
 async def on_ready():
     print(f"Logged in as {bot.user} (ID: {bot.user.id})")
     print(f"Watching for new members. Welcome channel name: '{WELCOME_CHANNEL_NAME}'")
-
+    for guild in bot.guilds:
+        names = [c.name for c in guild.text_channels]
+        print(f"[DEBUG] Guild '{guild.name}' text channels visible to bot: {names}")
+        match = discord.utils.get(guild.text_channels, name=WELCOME_CHANNEL_NAME)
+        if match:
+            perms = match.permissions_for(guild.me)
+            print(
+                f"[DEBUG] Found '#{WELCOME_CHANNEL_NAME}' in '{guild.name}'. "
+                f"view_channel={perms.view_channel}, send_messages={perms.send_messages}, "
+                f"embed_links={perms.embed_links}"
+            )
+        else:
+            print(f"[WARN] No channel named '{WELCOME_CHANNEL_NAME}' visible in guild '{guild.name}'")
 
 @bot.event
 async def on_member_join(member: discord.Member):
@@ -79,9 +88,15 @@ async def on_member_join(member: discord.Member):
     channel = discord.utils.get(guild.text_channels, name=WELCOME_CHANNEL_NAME)
     if channel is not None:
         try:
+            print(f"[DEBUG] Attempting to send welcome message in #{channel.name} for {member}")
             await channel.send(embed=build_channel_embed(member))
-        except discord.Forbidden:
-            print(f"[WARN] Missing permission to send messages in #{channel.name}")
+            print(f"[DEBUG] Successfully sent welcome message in #{channel.name}")
+        except discord.Forbidden as e:
+            print(f"[ERROR] Forbidden: missing permission to send messages in #{channel.name}: {e}")
+        except discord.HTTPException as e:
+            print(f"[ERROR] HTTPException while sending to #{channel.name}: {e}")
+        except Exception as e:
+            print(f"[ERROR] Unexpected error while sending to #{channel.name}: {type(e).__name__}: {e}")
     else:
         print(f"[WARN] No channel named '{WELCOME_CHANNEL_NAME}' found in guild '{guild.name}'")
 
@@ -90,7 +105,6 @@ async def on_member_join(member: discord.Member):
         await member.send(embed=build_dm_embed(member))
     except discord.Forbidden:
         print(f"[INFO] Could not DM {member} — they may have DMs disabled.")
-
 
 if __name__ == "__main__":
     bot.run(DISCORD_BOT_TOKEN)
